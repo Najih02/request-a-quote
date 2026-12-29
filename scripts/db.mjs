@@ -1,4 +1,4 @@
-import { execSync } from "node:child_process";
+import { execFileSync, execSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import { connect } from "node:net";
 import { join } from "node:path";
@@ -53,7 +53,12 @@ export async function ensureDatabase(url) {
   await client.end();
 
   return async () => {
-    if (!alreadyRunning) await pg.stop();
+    if (alreadyRunning) return;
+    if (process.platform !== "win32") return pg.stop();
+    // On Windows pg.stop() force-kills the server, which can leave a child process holding the port.
+    const { pg_ctl } = await import("@embedded-postgres/windows-x64");
+    execFileSync(pg_ctl, ["stop", "-D", dir, "-m", "fast", "-w"], { stdio: "ignore" });
+    pg.process = undefined; // already stopped, so its exit hook has nothing to do
   };
 }
 
